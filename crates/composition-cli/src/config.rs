@@ -55,11 +55,7 @@ pub struct Config {
     #[serde(default)]
     pub ignored_files: Vec<String>,
 
-    /// Display names of built-in languages to drop.
-    #[serde(default)]
-    pub remove: Vec<String>,
-
-    /// Language profiles that override (by display name) or extend the catalog.
+    /// The language profiles to analyze.
     #[serde(default)]
     pub tracked: Vec<LanguageProfile>,
 }
@@ -80,7 +76,6 @@ impl Default for Config {
                 "__pycache__".to_string(),
             ],
             ignored_files: Vec::new(),
-            remove: Vec::new(),
             tracked: Vec::new(),
         }
     }
@@ -92,42 +87,44 @@ impl Config {
         toml::from_str(content)
     }
 
-    /// Load configuration from `path`, falling back to defaults when the file
-    /// is missing or invalid.
-    pub fn load(path: Option<&Path>) -> Self {
+    /// Load configuration from `path`.
+    ///
+    /// When the file is missing or invalid, returns the defaults with
+    /// `loaded_from_disk == false`, so the caller can fall back to the built-in
+    /// catalog.
+    pub fn load(path: Option<&Path>) -> Loaded {
         let path = path.map(Path::to_path_buf).unwrap_or_else(default_path);
         let content = match fs::read_to_string(&path) {
             Ok(content) => content,
-            Err(_) => return Config::default(),
+            Err(_) => {
+                return Loaded {
+                    config: Config::default(),
+                    loaded_from_disk: false,
+                };
+            }
         };
-        Self::from_toml_str(&content).unwrap_or_else(|err| {
-            eprintln!("warning: failed to parse {}: {err}", path.display());
-            Config::default()
-        })
-    }
-
-    /// Overlay this config onto the built-in catalog, returning the merged
-    /// language list: built-ins listed in `remove` are dropped, and `tracked`
-    /// entries replace (by display name) or append.
-    pub fn overlay(&self, defaults: Vec<LanguageProfile>) -> Vec<LanguageProfile> {
-        let mut languages: Vec<LanguageProfile> = defaults
-            .into_iter()
-            .filter(|profile| !self.remove.contains(&profile.display))
-            .collect();
-
-        for profile in &self.tracked {
-            if let Some(slot) = languages
-                .iter_mut()
-                .find(|existing| existing.display == profile.display)
-            {
-                *slot = profile.clone();
-            } else {
-                languages.push(profile.clone());
+        match Self::from_toml_str(&content) {
+            Ok(config) => Loaded {
+                config,
+                loaded_from_disk: true,
+            },
+            Err(err) => {
+                eprintln!("warning: failed to parse {}: {err}", path.display());
+                Loaded {
+                    config: Config::default(),
+                    loaded_from_disk: false,
+                }
             }
         }
-
-        languages
     }
+}
+
+/// The result of [`Config::load`], distinguishing a real config file from the
+/// built-in defaults.
+#[derive(Debug)]
+pub struct Loaded {
+    pub config: Config,
+    pub loaded_from_disk: bool,
 }
 
 /// Write the default configuration, including the full built-in catalog, to
@@ -162,17 +159,6 @@ fn default_path() -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use composition_core::CommentSpec;
-
-    fn profile(display: &str, extensions: &[&str]) -> LanguageProfile {
-        LanguageProfile {
-            display: display.to_string(),
-            extensions: extensions.iter().map(|s| s.to_string()).collect(),
-            filenames: Vec::new(),
-            shebangs: Vec::new(),
-            comments: CommentSpec::default(),
-        }
-    }
 
     #[test]
     fn default_config_is_sane() {
@@ -180,7 +166,6 @@ mod tests {
         assert!(config.respect_gitignore);
         assert!(config.ignore_dotfolders);
         assert!(!config.ignored_directories.is_empty());
-        assert!(config.remove.is_empty());
         assert!(config.tracked.is_empty());
     }
 
@@ -211,45 +196,21 @@ mod tests {
     }
 
     #[test]
-    fn overlay_replaces_by_display() {
-        let config = Config {
-            tracked: vec![profile("Rust", &["rsx"])],
-            ..Config::default()
-        };
-
-        let merged = config.overlay(vec![profile("Rust", &["rs"])]);
-        assert_eq!(merged.len(), 1);
-        assert_eq!(merged[0].extensions, vec!["rsx"]);
+    fn load_reports_missing_file() {
+        let loaded = Config::load(Some(Path::new("/definitely/not/a/config.toml")));
+        assert!(!loaded.loaded_from_disk);
+        assert_eq!(loaded.config, Config::default());
     }
 
     #[test]
-    fn overlay_appends_new_and_removes_named() {
-        let config = Config {
-            remove: vec!["Makefile".to_string()],
-            tracked: vec![profile("Custom", &["foo"])],
-            ..Config::default()
-        };
-
-        let merged = config.overlay(vec![profile("Rust", &["rs"]), profile("Makefile", &["mk"])]);
-
-        let names: Vec<&str> = merged.iter().map(|p| p.display.as_str()).collect();
-        assert_eq!(names, vec!["Rust", "Custom"]);
-    }
-
-    #[test]
-    fn load_falls_back_to_defaults_when_missing() {
-        let config = Config::load(Some(Path::new("/definitely/not/a/config.toml")));
-        assert_eq!(config, Config::default());
-    }
-
-    #[test]
-    fn load_reads_valid_config_from_disk() {
+    fn load_reports_present_file() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
         std::fs::write(&path, "respect_gitignore = false\n").unwrap();
 
-        let config = Config::load(Some(&path));
-        assert!(!config.respect_gitignore);
+        let loaded = Config::load(Some(&path));
+        assert!(loaded.loaded_from_disk);
+        assert!(!loaded.config.respect_gitignore);
     }
 
     #[test]
@@ -260,11 +221,12 @@ mod tests {
         let path = dir.path().join("config.toml");
         assert!(path.exists());
 
-        let config = Config::load(Some(&path));
+        let loaded = Config::load(Some(&path));
+        assert!(loaded.loaded_from_disk);
         assert_eq!(
-            config.tracked.len(),
+            loaded.config.tracked.len(),
             composition_defaults::languages().len()
         );
-        assert!(config.respect_gitignore);
+        assert!(loaded.config.respect_gitignore);
     }
 }

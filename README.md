@@ -6,13 +6,15 @@ of three buckets, and reports the totals per language.
 
 ```
 $ composition .
-Parsed 21 files in 0.007s
+Parsed 22 files in 0.007s
 
-Language               Code    Comment      Blank      Total
-Rust                   3116        350        449       3915  ########################################
-TOML                     69          3         10         82  #
-
-Total                  3185        353        459       3997
+ Language │    Code │ Comment │   Blank │   Total │ Distribution
+──────────┼─────────┼─────────┼─────────┼─────────┼─────────────
+ Rust     │    3222 │     351 │     462 │    4035 │ ████████████████████
+ Markdown │      78 │       0 │      27 │     105 │ █
+ TOML     │      69 │       3 │      10 │      82 │ █
+──────────┼─────────┼─────────┼─────────┼─────────┼─────────────
+ Total    │    3369 │     354 │     499 │    4222 │
 ```
 
 ## Buckets
@@ -39,7 +41,7 @@ crates/
   composition-defaults/  a curated catalog of language definitions
                          (extensions, filenames, shebangs, and comment specs).
   composition-cli/       the `composition` binary: CLI args, config.toml
-                         loading, catalog overlay, and rendering.
+                         loading, and rendering.
 ```
 
 `composition-core` receives plain data from its caller. Only the CLI reads
@@ -56,10 +58,19 @@ cargo run --release -- <path>
 
 ## Configuration
 
-The CLI loads `config.toml` from the platform config directory
-(`~/.config/composition/config.toml` on Linux) or from `--config PATH`. Every
-field is optional. Built-in languages can be dropped by name and extended or
-overridden with your own profiles, including their comment specs:
+`composition` uses the built-in language catalog by default. If a `config.toml`
+is present (at `~/.config/composition/config.toml` on Linux, or via
+`--config PATH`), it is used *instead* of the built-in catalog, not merged with
+it.
+
+Generate a complete, editable starting config with:
+
+```sh
+composition dump-default-config ~/.config/composition
+```
+
+A `config.toml` fully specifies the languages to analyze via `[[tracked]]`
+entries, each with its own comment spec:
 
 ```toml
 respect_gitignore = true
@@ -71,10 +82,6 @@ skip_errors = true
 ignored_directories = ["node_modules", "target", "dist", "build"]
 ignored_files = []
 
-# Drop a built-in language.
-remove = ["Makefile"]
-
-# Override Rust or add a new language.
 [[tracked]]
 display = "Rust"
 extensions = ["rs"]
@@ -88,8 +95,8 @@ end = "*/"
 nestable = true
 ```
 
-`tracked` entries replace a built-in of the same `display` name, or append when
-the name is new.
+Absent settings fall back to their defaults; `tracked` is the complete list of
+languages to analyze.
 
 ## Development
 

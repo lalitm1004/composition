@@ -27,11 +27,15 @@ fn run() -> Result<(), Box<dyn Error>> {
         };
     }
 
-    let config = Config::load(cli.config.as_deref());
-    let languages = config.overlay(composition_defaults::languages());
+    let loaded = Config::load(cli.config.as_deref());
+    let languages = if loaded.loaded_from_disk {
+        loaded.config.tracked.clone()
+    } else {
+        composition_defaults::languages()
+    };
     let profiles = LanguageProfiles::new(languages)?;
 
-    let walk = build_walk_options(&config, &cli);
+    let walk = build_walk_options(&loaded.config, &cli);
 
     let start = Instant::now();
     let report = spinner::with_spinner("Analyzing...", || {

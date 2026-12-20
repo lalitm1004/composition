@@ -24,7 +24,9 @@
 mod classify;
 mod model;
 mod profile;
+mod registry;
 
 pub use classify::{CompileError, CompiledCommentSpec};
 pub use model::{FileStats, LanguageStats, LineCounts, LineKind, Report};
 pub use profile::{BlockComment, CommentSpec, LanguageProfile, StringSpec};
+pub use registry::{CompiledProfile, LanguageProfiles, ProfileError};

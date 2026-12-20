@@ -10,7 +10,6 @@ repository.workspace = true
 ignore = { workspace = true }
 thiserror = { workspace = true }
 serde = { workspace = true }
-regex = { workspace = true }
 globset = { workspace = true }
 rayon = { workspace = true }
 memchr = { workspace = true }

@@ -1,10 +1,9 @@
 //! A terminal spinner shown while a task runs, cleared on completion.
 
-use std::io::{self, IsTerminal, Write};
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread;
+use std::io::IsTerminal;
 use std::time::Duration;
+
+use indicatif::{ProgressBar, ProgressStyle};
 
 /// Braille spinner frames.
 const FRAMES: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
@@ -13,29 +12,21 @@ const FRAMES: &[&str] = &["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧"
 /// returns, then clearing the line. The spinner only appears when stderr is a
 /// terminal, so piped or redirected output stays clean.
 pub fn with_spinner<T>(message: &str, f: impl FnOnce() -> T) -> T {
-    if !io::stderr().is_terminal() {
+    if !std::io::stderr().is_terminal() {
         return f();
     }
 
-    let running = Arc::new(AtomicBool::new(true));
-    let flag = Arc::clone(&running);
-    let label = message.to_string();
-
-    let handle = thread::spawn(move || {
-        let mut frame = 0;
-        while flag.load(Ordering::Relaxed) {
-            eprint!("\r{} {}", FRAMES[frame % FRAMES.len()], label);
-            io::stderr().flush().ok();
-            frame += 1;
-            thread::sleep(Duration::from_millis(80));
-        }
-        // Erase the line and return the cursor to the start.
-        eprint!("\r\x1b[2K");
-        io::stderr().flush().ok();
-    });
+    let bar = ProgressBar::new_spinner();
+    bar.set_style(
+        ProgressStyle::with_template("{spinner} {msg}")
+            .expect("static spinner template is valid")
+            .tick_strings(FRAMES),
+    );
+    bar.set_message(message.to_string());
+    bar.enable_steady_tick(Duration::from_millis(80));
 
     let result = f();
-    running.store(false, Ordering::Relaxed);
-    let _ = handle.join();
+
+    bar.finish_and_clear();
     result
 }

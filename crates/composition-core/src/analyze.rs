@@ -23,8 +23,9 @@ pub enum AnalyzeError {
 ///
 /// Files are discovered with `walk`, then resolved to a language profile by
 /// extension, filename pattern, and finally shebang. Each matched file is read
-/// and classified into code, comment, and blank buckets. Files that cannot be
-/// read are silently skipped, and files that match no profile are ignored.
+/// and classified into code, comment, and blank buckets. Files that match no
+/// profile are ignored, and files that cannot be read or are unreadable while
+/// walking are silently skipped.
 ///
 /// The walker's extension/filename allow-list is derived from `profiles`, so
 /// `walk` should configure discovery behavior (`.gitignore` handling, dotfile
@@ -40,17 +41,6 @@ pub fn analyze(
     walk: WalkOptions,
     threads: Option<usize>,
 ) -> Result<Report, AnalyzeError> {
-    let files = discover(root.as_ref(), profiles, walk)?;
-    let aggregated = count(&files, profiles, threads)?;
-    Ok(build_report(aggregated))
-}
-
-/// Walk `root` for files that could match a profile.
-fn discover(
-    root: &Path,
-    profiles: &LanguageProfiles,
-    walk: WalkOptions,
-) -> Result<Vec<PathBuf>, WalkError> {
     let options = if profiles.shebangs().next().is_none() {
         walk.extensions(profiles.extensions())
             .filenames(profiles.filenames())
@@ -58,7 +48,11 @@ fn discover(
         walk
     };
 
-    Walker::new(root, options)?.collect()
+    // `WalkIter` streams files lazily, so classification overlaps discovery
+    // via rayon's `par_bridge` rather than materializing the full list first.
+    let walker = Walker::new(root.as_ref(), options)?;
+    let aggregated = count(walker.iter(), profiles, threads)?;
+    Ok(build_report(aggregated))
 }
 
 /// Resolve a file to its profile by extension, filename, then shebang.
@@ -90,56 +84,62 @@ fn read_first_line(path: &Path) -> Option<Vec<u8>> {
     Some(line)
 }
 
+/// Classify one file into its language bucket counts, or `None` if it cannot
+/// be resolved to a profile or read.
+fn classify_file(profiles: &LanguageProfiles, path: &Path) -> Option<(String, LineCounts)> {
+    let profile = resolve(profiles, path)?;
+    let bytes = std::fs::read(path).ok()?;
+    let counts = profile.comment().classify(&bytes);
+    Some((profile.display().to_string(), counts))
+}
+
 /// Classify every file in parallel and aggregate per language.
 fn count(
-    files: &[PathBuf],
+    files: impl Iterator<Item = Result<PathBuf, WalkError>> + Send,
     profiles: &LanguageProfiles,
     threads: Option<usize>,
 ) -> Result<HashMap<String, (LineCounts, u64)>, AnalyzeError> {
-    let classify_one = |path: &PathBuf| -> Option<(String, LineCounts)> {
-        let profile = resolve(profiles, path)?;
-        let bytes = std::fs::read(path).ok()?;
-        let counts = profile.comment().classify(&bytes);
-        Some((profile.display().to_string(), counts))
-    };
-
-    let fold = HashMap::<String, (LineCounts, u64)>::new;
-    let reduce = |mut acc: HashMap<String, (LineCounts, u64)>,
-                  other: HashMap<String, (LineCounts, u64)>| {
-        for (name, (counts, files)) in other {
-            let entry = acc
-                .entry(name)
-                .or_insert_with(|| (LineCounts::default(), 0));
-            entry.0 += counts;
-            entry.1 += files;
-        }
-        acc
-    };
-
-    let run = || {
-        files
-            .par_iter()
-            .filter_map(classify_one)
-            .fold(fold, |mut acc, (name, counts)| {
-                let entry = acc
-                    .entry(name)
-                    .or_insert_with(|| (LineCounts::default(), 0));
-                entry.0 += counts;
-                entry.1 += 1;
-                acc
-            })
-            .reduce(fold, reduce)
-    };
-
-    Ok(match threads {
+    let result = match threads {
         Some(n) => {
             let pool = rayon::ThreadPoolBuilder::new()
                 .num_threads(n.max(1))
                 .build()?;
-            pool.install(run)
+            pool.install(|| run_classify(files, profiles))
         }
-        None => run(),
-    })
+        None => run_classify(files, profiles),
+    };
+    Ok(result)
+}
+
+/// Stream `files` through rayon, resolving and classifying each in parallel.
+fn run_classify(
+    files: impl Iterator<Item = Result<PathBuf, WalkError>> + Send,
+    profiles: &LanguageProfiles,
+) -> HashMap<String, (LineCounts, u64)> {
+    files
+        .par_bridge()
+        .filter_map(|result| {
+            let path = result.ok()?;
+            classify_file(profiles, &path)
+        })
+        .fold(HashMap::new, |mut acc, (name, counts)| {
+            let entry = acc
+                .entry(name)
+                .or_insert_with(|| (LineCounts::default(), 0));
+            entry.0 += counts;
+            entry.1 += 1;
+            acc
+        })
+        .reduce(HashMap::new, |mut acc, other| {
+            for (name, (counts, files)) in other {
+                let entry = acc
+                    .entry(name)
+                    .or_insert_with(|| (LineCounts::default(), 0));
+                entry.0 += counts;
+                entry.1 += files;
+            }
+            acc
+        })
 }
 
 /// Sort aggregated results and produce the final [`Report`].

@@ -172,7 +172,9 @@ mod tests {
                 files: 1,
             })
             .collect::<Vec<_>>();
-        let total = per_language.iter().fold(LineCounts::default(), |acc, s| acc + s.counts);
+        let total = per_language
+            .iter()
+            .fold(LineCounts::default(), |acc, s| acc + s.counts);
         Report {
             per_language,
             total,
@@ -215,7 +217,10 @@ mod tests {
     #[test]
     fn render_empty_report_is_a_message() {
         let report = report(&[]);
-        assert_eq!(render(&report, 1.0, WIDTH), "No files matched any language profile.\n");
+        assert_eq!(
+            render(&report, 1.0, WIDTH),
+            "No files matched any language profile.\n"
+        );
     }
 
     #[test]

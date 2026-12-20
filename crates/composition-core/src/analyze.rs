@@ -317,8 +317,13 @@ mod tests {
     #[test]
     fn analyze_errors_on_missing_root() {
         let profiles = LanguageProfiles::new(vec![rust()]).unwrap();
-        let err =
-            analyze("/definitely/does/not/exist", &profiles, WalkOptions::new(), None).unwrap_err();
+        let err = analyze(
+            "/definitely/does/not/exist",
+            &profiles,
+            WalkOptions::new(),
+            None,
+        )
+        .unwrap_err();
         assert!(matches!(err, AnalyzeError::Walk(WalkError::Io(_))));
     }
 

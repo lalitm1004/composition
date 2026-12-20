@@ -194,7 +194,10 @@ fn oracle(files: &BTreeSet<Vec<String>>, opts: &Opts) -> Vec<PathBuf> {
         let allow_ext = !opts.extensions.is_empty()
             && Path::new(name)
                 .extension()
-                .map(|e| opts.extensions.contains(&e.to_string_lossy().to_lowercase()))
+                .map(|e| {
+                    opts.extensions
+                        .contains(&e.to_string_lossy().to_lowercase())
+                })
                 .unwrap_or(false);
         let allow_name = !opts.filenames.is_empty() && filename_matches(name, &opts.filenames);
         let allowed = if opts.extensions.is_empty() && opts.filenames.is_empty() {

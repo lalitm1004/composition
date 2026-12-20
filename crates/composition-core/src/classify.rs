@@ -881,7 +881,11 @@ mod tests {
                 }
             }
 
-            counts.add(if code { LineKind::Code } else { LineKind::Comment });
+            counts.add(if code {
+                LineKind::Code
+            } else {
+                LineKind::Comment
+            });
         }
 
         counts

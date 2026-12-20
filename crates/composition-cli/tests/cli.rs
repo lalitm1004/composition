@@ -23,11 +23,7 @@ fn run_stdout(args: &[&std::path::Path]) -> String {
 /// The table portion of stdout (everything after the leading `Parsed ...` line),
 /// which is deterministic whereas the elapsed time is not.
 fn table_of(stdout: &str) -> String {
-    stdout
-        .lines()
-        .skip(1)
-        .collect::<Vec<_>>()
-        .join("\n")
+    stdout.lines().skip(1).collect::<Vec<_>>().join("\n")
 }
 
 #[test]

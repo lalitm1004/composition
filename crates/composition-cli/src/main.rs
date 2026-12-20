@@ -1,6 +1,7 @@
 mod cli;
 mod config;
 mod display;
+mod spinner;
 
 use std::{error::Error, time::Instant};
 
@@ -27,7 +28,9 @@ fn run() -> Result<(), Box<dyn Error>> {
     let walk = build_walk_options(&config, &cli);
 
     let start = Instant::now();
-    let report = analyze(&cli.path, &profiles, walk, cli.threads)?;
+    let report = spinner::with_spinner("Analyzing...", || {
+        analyze(&cli.path, &profiles, walk, cli.threads)
+    })?;
     let elapsed = start.elapsed();
 
     println!(

@@ -1,5 +1,7 @@
 //! Contribution rendering for the `composition` CLI.
 
+use std::fmt::Write as _;
+
 use composition_core::Report;
 
 use crate::utils::{Align, digits, pad};
@@ -7,9 +9,13 @@ use crate::utils::{Align, digits, pad};
 /// Print a table of code, comment, and blank buckets per language, with a
 /// solid-bar distribution column proportional to each language's share of code.
 pub fn display(report: &Report, scale: f32, bar_width: usize) {
+    print!("{}", render(report, scale, bar_width));
+}
+
+/// Render the report table to a string (used by [`display`] and tests).
+fn render(report: &Report, scale: f32, bar_width: usize) -> String {
     if report.per_language.is_empty() {
-        println!("No files matched any language profile.");
-        return;
+        return "No files matched any language profile.\n".to_string();
     }
 
     let total_code = report.total.code.max(1);
@@ -74,7 +80,9 @@ pub fn display(report: &Report, scale: f32, bar_width: usize) {
         Align::Left,
     ];
 
-    println!(
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
         "{}",
         row(
             &[
@@ -89,7 +97,7 @@ pub fn display(report: &Report, scale: f32, bar_width: usize) {
             &aligns,
         )
     );
-    println!("{}", separator(&widths));
+    let _ = writeln!(out, "{}", separator(&widths));
 
     for (stats, bar) in report.per_language.iter().zip(&bars) {
         let cells = [
@@ -100,10 +108,10 @@ pub fn display(report: &Report, scale: f32, bar_width: usize) {
             stats.counts.total().to_string(),
             bar.clone(),
         ];
-        println!("{}", row(&cells, &widths, &aligns));
+        let _ = writeln!(out, "{}", row(&cells, &widths, &aligns));
     }
 
-    println!("{}", separator(&widths));
+    let _ = writeln!(out, "{}", separator(&widths));
     let totals = [
         "Total".to_string(),
         report.total.code.to_string(),
@@ -112,7 +120,9 @@ pub fn display(report: &Report, scale: f32, bar_width: usize) {
         report.total.total().to_string(),
         String::new(),
     ];
-    println!("{}", row(&totals, &widths, &aligns));
+    let _ = writeln!(out, "{}", row(&totals, &widths, &aligns));
+
+    out
 }
 
 /// A solid-bar distribution: filled `█` blocks proportional to a language's
@@ -153,6 +163,23 @@ mod tests {
 
     const WIDTH: usize = 50;
 
+    fn report(langs: &[(&str, LineCounts)]) -> Report {
+        let per_language = langs
+            .iter()
+            .map(|(name, counts)| LanguageStats {
+                name: name.to_string(),
+                counts: *counts,
+                files: 1,
+            })
+            .collect::<Vec<_>>();
+        let total = per_language.iter().fold(LineCounts::default(), |acc, s| acc + s.counts);
+        Report {
+            per_language,
+            total,
+            total_files: langs.len() as u64,
+        }
+    }
+
     #[test]
     fn bar_fills_proportionally() {
         let full = bar(100, 100, 1.0, WIDTH);
@@ -178,24 +205,60 @@ mod tests {
     }
 
     #[test]
-    fn display_does_not_panic() {
-        let report = Report {
-            per_language: vec![LanguageStats {
-                name: "Rust".to_string(),
-                counts: LineCounts {
+    fn bar_edges_are_empty() {
+        // Zero code, zero scale, or zero width all produce an empty bar.
+        assert!(bar(0, 100, 1.0, WIDTH).is_empty());
+        assert!(bar(100, 100, 0.0, WIDTH).is_empty());
+        assert!(bar(100, 100, 1.0, 0).is_empty());
+    }
+
+    #[test]
+    fn render_empty_report_is_a_message() {
+        let report = report(&[]);
+        assert_eq!(render(&report, 1.0, WIDTH), "No files matched any language profile.\n");
+    }
+
+    #[test]
+    fn render_contains_headers_rows_and_totals() {
+        let report = report(&[
+            (
+                "Rust",
+                LineCounts {
                     code: 10,
                     comment: 2,
                     blank: 1,
                 },
-                files: 3,
-            }],
-            total: LineCounts {
-                code: 10,
-                comment: 2,
-                blank: 1,
-            },
-            total_files: 3,
-        };
-        display(&report, 1.0, WIDTH);
+            ),
+            (
+                "Python",
+                LineCounts {
+                    code: 5,
+                    comment: 1,
+                    blank: 0,
+                },
+            ),
+        ]);
+
+        let out = render(&report, 1.0, WIDTH);
+
+        // Header and total rows are present.
+        assert!(out.contains("Language"));
+        assert!(out.contains("Code"));
+        assert!(out.contains("Comment"));
+        assert!(out.contains("Blank"));
+        assert!(out.contains("Total"));
+        assert!(out.contains("Distribution"));
+
+        // Each language and its counts appear.
+        assert!(out.contains("Rust"));
+        assert!(out.contains("Python"));
+        assert!(out.contains("10"));
+        assert!(out.contains("5"));
+
+        // Sorted by total descending: Rust (13) before Python (6).
+        assert!(out.find("Rust").unwrap() < out.find("Python").unwrap());
+
+        // header + separator + 2 language rows + separator + total row.
+        assert_eq!(out.lines().count(), 1 + 1 + 2 + 1 + 1);
     }
 }

@@ -20,6 +20,10 @@ pub struct Cli {
     #[arg(long, default_value_t = 1.0)]
     pub scale_bar: f32,
 
+    /// Maximum width of the distribution bar, in characters.
+    #[arg(long, value_name = "N", default_value_t = 50)]
+    pub bar_width: usize,
+
     /// Path to a config.toml (defaults to the platform config directory).
     #[arg(long, value_name = "PATH")]
     pub config: Option<PathBuf>,
@@ -51,6 +55,7 @@ mod tests {
         assert_eq!(cli.path, PathBuf::from("."));
         assert_eq!(cli.threads, None);
         assert_eq!(cli.scale_bar, 1.0);
+        assert_eq!(cli.bar_width, 50);
     }
 
     #[test]

@@ -35,7 +35,7 @@ fn run() -> Result<(), Box<dyn Error>> {
         report.total_files,
         elapsed.as_secs_f64()
     );
-    display::display(&report, cli.scale_bar);
+    display::display(&report, cli.scale_bar, cli.bar_width);
 
     Ok(())
 }

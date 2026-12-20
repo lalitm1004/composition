@@ -1,0 +1,28 @@
+name: Mutation testing
+
+on:
+  schedule:
+    # Run weekly to surface weak assertions.
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+jobs:
+  mutants:
+    name: cargo-mutants
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@cargo-mutants
+      # Informational: surface surviving mutants without failing the run so the
+      # report can be inspected without blocking merges.
+      - run: cargo mutants --workspace --in-place --output target/mutants
+        continue-on-error: true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutants-report
+          path: target/mutants
+          if-no-files-found: ignore

@@ -133,6 +133,7 @@ cargo test --doc         # doctests (nextest skips these)
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
 cargo llvm-cov           # source-based coverage report
+cargo mutants --workspace  # mutation testing (surviving mutants = weak tests)
 ```
 
 # License

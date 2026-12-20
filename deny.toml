@@ -15,16 +15,14 @@ yanked = "deny"
 [licenses]
 version = 2
 # Permissive licenses only, to keep the MIT project dependency-compatible.
+#
+# MPL-2.0 is weak (file-level) copyleft, OSI-approved, and arrives transitively
+# via dirs-sys -> option-ext. Unicode-3.0 is required by unicode-ident.
 allow = [
     "MIT",
     "Apache-2.0",
-    "BSD-2-Clause",
-    "BSD-3-Clause",
-    "ISC",
-    "Zlib",
-    "0BSD",
-    "Unicode-DFS-2016",
-    "CC0-1.0",
+    "MPL-2.0",
+    "Unicode-3.0",
 ]
 # Default: how confident a license match must be to accept it.
 confidence-threshold = 0.8
@@ -34,10 +32,10 @@ confidence-threshold = 0.8
 # allow = ["GPL-3.0"]
 
 [bans]
-# Warn (rather than fail) on duplicate semver-major versions of a crate.
-multiple-versions = "warn"
-# Explicitly banned crates go here, e.g.:
-# deny = [{ name = "some-crate", reason = "superseded by another-crate" }]
+# The only duplicate versions in the tree are transitive Windows-only crates
+# (windows-link, windows-sys) and toml's internal winnow split, none of which
+# are actionable; allow rather than warn on them.
+multiple-versions = "allow"
 
 [sources]
 # Allow only the crates.io registry; deny git and alternative-registry sources.

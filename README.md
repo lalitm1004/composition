@@ -1,9 +1,9 @@
 # composition
 
-**composition** is a high-performance, opinion-free CLI tool for analyzing and
-displaying the language composition of a codebase. It walks a directory tree,
-classifies every physical line into one of three buckets, and reports the
-totals per language.
+**composition** is a high-performance, opinion-free CLI for analyzing the
+language composition of a codebase. It walks a directory tree, classifies every
+physical line into one of three buckets — *code*, *comment*, or *blank* — and
+reports the totals per language with solid distribution bars.
 
 ```
 $ composition .
@@ -14,33 +14,41 @@ Parsed 29 files in 0.008s
  Rust     │    3705 │     419 │     554 │    4678 │ ████████████████████
  Markdown │     212 │       0 │      67 │     279 │ ███
  TOML     │      75 │       3 │      10 │      88 │ █
+ YAML     │      31 │       2 │       5 │      38 │
  Nix      │      39 │       6 │       7 │      52 │
- Just     │      14 │       1 │       7 │      22 │
 ──────────┼─────────┼─────────┼─────────┼─────────┼─────────────
- Total    │    4045 │     429 │     645 │    5119 │
+ Total    │    4062 │     430 │     643 │    5135 │
 ```
 
-# Features
+## Highlights
 
-- **Code, comment, and blank buckets** - Every line is classified into one of
-  three buckets, so you see code, comment, and blank lines separately rather
-  than a single count.
-- **String-aware comment detection** - Comment markers inside string, character,
+- **Code, comment, and blank buckets** — every line is classified, so you see
+  the three kinds of lines separately rather than a single count.
+- **String-aware comment detection** — comment markers inside string, character,
   and raw-string literals are not miscounted.
-- **Nested block comments** - Handled correctly for Rust, Swift, Kotlin, Scala,
+- **Nested block comments** — handled correctly for Rust, Swift, Kotlin, Scala,
   Dart, Haskell, OCaml, Julia, Nim, and more.
-- **98 languages out of the box** - A curated catalog with accurate comment
+- **98 languages out of the box** — a curated catalog with accurate comment
   specs, filename matching (`Dockerfile`, `Makefile`), and shebang detection.
-- **Parallel processing** - Files are classified in parallel over a rayon
+- **Parallel processing** — files are classified in parallel over a rayon
   thread pool.
-- **Smart filtering** - Respects `.gitignore`, skips dotfiles/dotfolders, and
+- **Smart filtering** — respects `.gitignore`, skips dotfiles/dotfolders, and
   applies custom directory and file ignore lists.
-- **Solid distribution bars** - A progress-bar view of each language's share of
-  the code, with configurable width and scale.
-- **Full configuration** - A `config.toml` fully controls the languages and
+- **Full configuration** — a `config.toml` fully controls the languages and
   their comment specs; `dump-default-config` generates a starting point.
 
-# Setup
+## Workspace
+
+`composition` is a Cargo workspace of three crates:
+
+| Crate | Kind | Purpose |
+| --- | --- | --- |
+| [`composition-core`](crates/composition-core/README.md) | library | The opinion-free engine: walker, classifier, profiles, and the analyze pipeline. Ships **no** defaults and **no** configuration loading. |
+| [`composition-defaults`](crates/composition-defaults/README.md) | library | The curated catalog of 98 language definitions (extensions, filenames, shebangs, comment specs). |
+| [`composition-cli`](crates/composition-cli/README.md) | binary | The `composition` binary: CLI args, `config.toml` loading, and rendering. |
+
+`composition-core` receives plain data from its caller. Only the CLI reads
+`config.toml` and the built-in catalog, then passes the resolved values in.
 
 ## Install
 
@@ -59,83 +67,46 @@ Parsed 29 files in 0.008s
   # built binary at ./target/release/composition
   ```
 
-## Configuration
+- **Nix (flake)**
 
-`composition` ships with a built-in catalog of 98 languages, so it works with
-no configuration. To customize it, generate a complete `config.toml`:
+  ```bash
+  nix develop        # dev shell with a pinned Rust toolchain
+  cargo run -- <path>
+  ```
 
-```bash
-composition dump-default-config ~/.config/composition
-```
-
-When a `config.toml` is present, it is used *instead of* the built-in catalog,
-not merged with it. See [docs/configuration.md](docs/configuration.md) for the
-full reference.
-
-# Usage
+## Usage
 
 ```
 composition [PATH] [OPTIONS]
 ```
 
-| Flag / Argument       | Type              | Default    | Description                                      |
-| --------------------- | ----------------- | ---------- | ------------------------------------------------ |
-| `PATH`                | `Path`            | `.`        | Directory to analyze.                            |
-| `--threads N`         | `Optional<usize>` | (auto)     | Threads to use for classification.               |
-| `--scale-bar F`       | `Optional<float>` | `1.0`      | Scale factor for the contribution bar.           |
-| `--bar-width N`       | `Optional<usize>` | `50`       | Maximum width of the distribution bar.           |
-| `--config PATH`       | `Optional<Path>`  | (platform) | Path to a `config.toml`.                         |
-| `--respect-gitignore` | `Optional<bool>`  | *config*   | Override honoring `.gitignore` files.            |
-| `--ignore-dotfolders` | `Optional<bool>`  | *config*   | Override ignoring dotfolders.                    |
-| `--ignore-dotfiles`   | `Optional<bool>`  | *config*   | Override ignoring dotfiles.                      |
-| `--follow-symlinks`   | `Optional<bool>`  | *config*   | Override following symlinks.                     |
+`PATH` defaults to `.`. For the full CLI reference — flags, subcommands, and the
+configuration model — see the [`composition-cli` README](crates/composition-cli/README.md)
+and [`docs/configuration.md`](docs/configuration.md).
 
-Commands:
+## Documentation
 
-| Command                     | Description                                      |
-| --------------------------- | ------------------------------------------------ |
-| `dump-default-config <DIR>` | Write the default config to `<DIR>/config.toml`. |
+| Document | Description |
+| --- | --- |
+| [`crates/composition-cli/README.md`](crates/composition-cli/README.md) | CLI usage and flags. |
+| [`crates/composition-core/README.md`](crates/composition-core/README.md) | The engine library API. |
+| [`crates/composition-defaults/README.md`](crates/composition-defaults/README.md) | The language catalog. |
+| [`docs/configuration.md`](docs/configuration.md) | Full `config.toml` reference. |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release history. |
+| [`SECURITY.md`](SECURITY.md) | Security policy and reporting. |
 
-> *config*: Defaults to the value defined in `config.toml` (or its default).
-
-> **NOTE**: command-line flags take precedence over values in `config.toml`.
-
-# Buckets
-
-Every physical line falls into exactly one bucket:
-
-- **Code** - contains at least one code token (a trailing comment does not
-  change this).
-- **Comment** - the entire non-whitespace content is a comment.
-- **Blank** - empty or whitespace-only.
-
-# Workspace
-
-```
-crates/
-  composition-core/      the opinion-free engine: walker, classifier, profile
-                         registry, and analyze pipeline. No defaults, no
-                         language catalog, no configuration loading.
-  composition-defaults/  the curated catalog of 98 language definitions
-                         (extensions, filenames, shebangs, comment specs).
-  composition-cli/       the `composition` binary: CLI args, config.toml
-                         loading, and rendering.
-```
-
-`composition-core` receives plain data from its caller. Only the CLI reads
-`config.toml` and the built-in catalog, then passes the resolved values in.
-
-# Development
+## Development
 
 ```sh
-cargo nextest run        # unit + integration tests
-cargo test --doc         # doctests (nextest skips these)
-cargo clippy --workspace --all-targets -- -D warnings
+cargo nextest run          # test (requires cargo-nextest)
+cargo test --workspace --doc
+cargo clippy --workspace --all-targets --all-features -- -D warnings
 cargo fmt --all -- --check
-cargo llvm-cov           # source-based coverage report
-cargo mutants --workspace  # mutation testing (surviving mutants = weak tests)
 ```
 
-# License
+CI runs formatting, clippy, tests (Ubuntu + macOS), and coverage on every push
+and pull request, and a weekly mutation-testing sweep.
+
+## License
 
 [MIT](LICENSE)

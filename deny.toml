@@ -1,0 +1,46 @@
+# cargo-deny configuration for composition.
+#
+# Run locally with:
+#   cargo deny check
+#
+# See https://embarkstudios.github.io/cargo-deny/ for the full reference.
+
+[advisories]
+version = 2
+# Fail on any crate with a known vulnerability (RustSec/RUSTSEC database).
+# Add RUSTSEC ids here to temporarily allow an advisory, with a reason:
+# ignore = ["RUSTSEC-0000-0000"]
+yanked = "deny"
+
+[licenses]
+version = 2
+# Permissive licenses only, to keep the MIT project dependency-compatible.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "0BSD",
+    "Unicode-DFS-2016",
+    "CC0-1.0",
+]
+# Default: how confident a license match must be to accept it.
+confidence-threshold = 0.8
+# Per-crate exceptions go here, e.g.:
+# [[licenses.exceptions]]
+# name = "some-crate"
+# allow = ["GPL-3.0"]
+
+[bans]
+version = 2
+# Warn (rather than fail) on duplicate semver-major versions of a crate.
+multiple-versions = "warn"
+# Explicitly banned crates go here, e.g.:
+# deny = [{ name = "some-crate", reason = "superseded by another-crate" }]
+
+[sources]
+version = 2
+# Allow only the crates.io registry; deny git and alternative-registry sources.
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

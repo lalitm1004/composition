@@ -3,8 +3,15 @@ name = "composition-defaults"
 description = "Curated language definitions (extensions, filenames, shebangs, comment specs) for composition."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+authors.workspace = true
 repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/composition-defaults"
+readme = "README.md"
+keywords = ["code-analysis", "language", "catalog", "lines-of-code"]
+categories = ["development-tools"]
 
 [dependencies]
-composition-core = { path = "../composition-core" }
+composition-core = { workspace = true }

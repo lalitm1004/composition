@@ -37,6 +37,14 @@
             pkgs.cargo-nextest
             # Auto-run on file changes during development.
             pkgs.cargo-watch
+            # Coverage instrumentation (mirrors the CI coverage job).
+            pkgs.cargo-llvm-cov
+            # Mutation testing (mirrors the weekly mutants workflow).
+            pkgs.cargo-mutants
+            # Supply-chain, license, and vulnerability checking (see deny.toml).
+            pkgs.cargo-deny
+            # Release automation: build binaries and generate the release workflow.
+            pkgs.cargo-dist
           ];
 
           # rust-analyzer resolves the standard library source via this path.

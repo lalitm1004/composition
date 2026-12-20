@@ -3,16 +3,22 @@ name = "composition-cli"
 description = "A modular lines-of-code CLI to analyze code composition."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+authors.workspace = true
 repository.workspace = true
+homepage.workspace = true
+readme = "README.md"
+keywords = ["cli", "code-analysis", "lines-of-code", "composition"]
+categories = ["command-line-utilities", "development-tools"]
 
 [[bin]]
 name = "composition"
 path = "src/main.rs"
 
 [dependencies]
-composition-core = { path = "../composition-core" }
-composition-defaults = { path = "../composition-defaults" }
+composition-core = { workspace = true }
+composition-defaults = { workspace = true }
 clap = { workspace = true }
 dirs = { workspace = true }
 serde = { workspace = true }

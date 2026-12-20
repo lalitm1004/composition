@@ -3,8 +3,15 @@ name = "composition-core"
 description = "Opinion-free engine for analyzing the language composition of a codebase."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
+authors.workspace = true
 repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/composition-core"
+readme = "README.md"
+keywords = ["code-analysis", "lines-of-code", "source-code", "analysis"]
+categories = ["development-tools"]
 
 [dependencies]
 ignore = { workspace = true }

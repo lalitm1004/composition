@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use clap::Parser;
+use clap::{Parser, Subcommand};
 
 /// Analyze the language composition of a codebase.
 #[derive(Debug, Parser)]
@@ -43,6 +43,20 @@ pub struct Cli {
     /// Override following symlinks.
     #[arg(long, num_args = 0..=1, default_missing_value = "true")]
     pub follow_symlinks: Option<bool>,
+
+    #[command(subcommand)]
+    pub command: Option<Command>,
+}
+
+/// Subcommands.
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// Write the default configuration to a config.toml file.
+    DumpDefaultConfig {
+        /// Directory to write config.toml into.
+        #[arg(default_value = ".")]
+        path: PathBuf,
+    },
 }
 
 #[cfg(test)]
@@ -71,5 +85,16 @@ mod tests {
         assert_eq!(cli.ignore_dotfolders, None);
         assert_eq!(cli.ignore_dotfiles, None);
         assert_eq!(cli.follow_symlinks, None);
+    }
+
+    #[test]
+    fn parses_dump_default_config_command() {
+        let cli = Cli::try_parse_from(["composition", "dump-default-config", "/tmp/foo"]).unwrap();
+        match cli.command {
+            Some(Command::DumpDefaultConfig { path }) => {
+                assert_eq!(path, PathBuf::from("/tmp/foo"))
+            }
+            _ => panic!("expected dump-default-config command"),
+        }
     }
 }

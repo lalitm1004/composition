@@ -8,7 +8,7 @@ use std::{error::Error, time::Instant};
 use clap::Parser;
 use composition_core::{LanguageProfiles, WalkOptions, analyze};
 
-use cli::Cli;
+use cli::{Cli, Command};
 use config::Config;
 
 fn main() {
@@ -20,6 +20,12 @@ fn main() {
 
 fn run() -> Result<(), Box<dyn Error>> {
     let cli = Cli::parse();
+
+    if let Some(command) = &cli.command {
+        return match command {
+            Command::DumpDefaultConfig { path } => config::dump_default(path),
+        };
+    }
 
     let config = Config::load(cli.config.as_deref());
     let languages = config.overlay(composition_defaults::languages());

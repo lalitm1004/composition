@@ -11,7 +11,7 @@ use std::{
 };
 
 use composition_core::LanguageProfile;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 fn default_true() -> bool {
     true
@@ -25,7 +25,7 @@ fn default_false() -> bool {
 ///
 /// Every field falls back to a documented default when absent, so an empty
 /// `config.toml` is valid.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Config {
     /// Honors `.gitignore` files while walking.
     #[serde(default = "default_true")]
@@ -130,6 +130,27 @@ impl Config {
     }
 }
 
+/// Write the default configuration, including the full built-in catalog, to
+/// `<dir>/config.toml`.
+pub fn dump_default(dir: &Path) -> Result<(), Box<dyn std::error::Error>> {
+    let config = Config {
+        tracked: composition_defaults::languages(),
+        ..Config::default()
+    };
+
+    let mut content = String::from(
+        "# Default composition configuration.\n\
+         # Edit the [[tracked]] entries below to customize the language catalog.\n\n",
+    );
+    content.push_str(&toml::to_string_pretty(&config)?);
+
+    fs::create_dir_all(dir)?;
+    let path = dir.join("config.toml");
+    fs::write(&path, content)?;
+    println!("Wrote {}", path.display());
+    Ok(())
+}
+
 /// The platform-specific default path for `config.toml`.
 fn default_path() -> PathBuf {
     dirs::config_dir()
@@ -229,5 +250,21 @@ mod tests {
 
         let config = Config::load(Some(&path));
         assert!(!config.respect_gitignore);
+    }
+
+    #[test]
+    fn dump_default_writes_reloadable_config() {
+        let dir = tempfile::tempdir().unwrap();
+        dump_default(dir.path()).unwrap();
+
+        let path = dir.path().join("config.toml");
+        assert!(path.exists());
+
+        let config = Config::load(Some(&path));
+        assert_eq!(
+            config.tracked.len(),
+            composition_defaults::languages().len()
+        );
+        assert!(config.respect_gitignore);
     }
 }

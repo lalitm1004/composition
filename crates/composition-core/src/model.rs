@@ -134,6 +134,13 @@ mod tests {
             comment: 20,
             blank: 30,
         };
-        assert_eq!(a + b, LineCounts { code: 11, comment: 22, blank: 33 });
+        assert_eq!(
+            a + b,
+            LineCounts {
+                code: 11,
+                comment: 22,
+                blank: 33
+            }
+        );
     }
 }

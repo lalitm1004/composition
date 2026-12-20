@@ -21,3 +21,6 @@ indicatif = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+assert_cmd = "2"
+predicates = "3"
+insta = "1"

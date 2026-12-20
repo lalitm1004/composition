@@ -26,6 +26,7 @@ mod classify;
 mod model;
 mod profile;
 mod registry;
+mod utils;
 mod walker;
 
 pub use analyze::{AnalyzeError, analyze};

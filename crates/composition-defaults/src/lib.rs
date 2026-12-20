@@ -11,7 +11,13 @@
 //! formats (batch files, AsciiDoc, assembly) have inherently irregular comment
 //! syntax and are approximated; those cases are noted inline.
 
-use composition_core::{BlockComment, CommentSpec, LanguageProfile, StringSpec};
+use composition_core::LanguageProfile;
+
+mod constructors;
+use constructors::{
+    WithFilenames, backtick, block, c_style, c_style_nested_with_triple, dq, markup, plain,
+    profile, raw, raw_multiline, shebang, spec, sq, triple,
+};
 
 /// The built-in catalog of language definitions.
 ///
@@ -311,17 +317,7 @@ fn csharp() -> LanguageProfile {
         spec(
             &["//"],
             vec![block("/*", "*/", false)],
-            vec![
-                dq(),
-                sq(),
-                raw("$\"", "\""),
-                StringSpec {
-                    start: "@\"".into(),
-                    end: "\"".into(),
-                    escapes: false,
-                    multiline: true,
-                },
-            ],
+            vec![dq(), sq(), raw("$\"", "\""), raw_multiline("@\"", "\"")],
             &[],
         ),
     )
@@ -1043,155 +1039,6 @@ fn sql() -> LanguageProfile {
 fn dockerfile() -> LanguageProfile {
     profile("Dockerfile", &[], spec(&["#"], vec![], vec![], &[]))
         .with_filenames(&["Dockerfile*", "Containerfile"])
-}
-
-// --- constructors ---------------------------------------------------------
-
-fn profile(display: &str, extensions: &[&str], comments: CommentSpec) -> LanguageProfile {
-    LanguageProfile {
-        display: display.into(),
-        extensions: extensions.iter().map(|s| s.to_string()).collect(),
-        filenames: Vec::new(),
-        shebangs: Vec::new(),
-        comments,
-    }
-}
-
-fn shebang(
-    display: &str,
-    extensions: &[&str],
-    shebangs: &[&str],
-    comments: CommentSpec,
-) -> LanguageProfile {
-    let mut profile = profile(display, extensions, comments);
-    profile.shebangs = shebangs.iter().map(|s| s.to_string()).collect();
-    profile
-}
-
-trait WithFilenames {
-    fn with_filenames(self, filenames: &[&str]) -> Self;
-}
-
-impl WithFilenames for LanguageProfile {
-    fn with_filenames(mut self, filenames: &[&str]) -> Self {
-        self.filenames = filenames.iter().map(|s| s.to_string()).collect();
-        self
-    }
-}
-
-/// Build a [`CommentSpec`] from line comments, block comments, strings, and
-/// docstring delimiters.
-fn spec(
-    line: &[&str],
-    block: Vec<BlockComment>,
-    strings: Vec<StringSpec>,
-    doc_strings: &[&str],
-) -> CommentSpec {
-    CommentSpec {
-        line: line.iter().map(|s| s.to_string()).collect(),
-        block,
-        strings,
-        doc_strings: doc_strings.iter().map(|s| s.to_string()).collect(),
-    }
-}
-
-/// A C-family comment style: `//` line, non-nesting `/* */` block, and
-/// double/single-quoted literals.
-fn c_style() -> CommentSpec {
-    spec(
-        &["//"],
-        vec![block("/*", "*/", false)],
-        vec![dq(), sq()],
-        &[],
-    )
-}
-
-/// A C-family style with *nested* block comments (Rust, Swift, Kotlin, Scala).
-fn c_style_nested_with_triple() -> CommentSpec {
-    spec(
-        &["//"],
-        vec![block("/*", "*/", true)],
-        vec![dq(), triple("\"\"\"")],
-        &[],
-    )
-}
-
-/// An HTML/XML comment style: `<!-- -->` block only.
-fn markup() -> CommentSpec {
-    spec(
-        &[],
-        vec![block("<!--", "-->", false)],
-        vec![dq(), sq()],
-        &[],
-    )
-}
-
-fn block(start: &str, end: &str, nestable: bool) -> BlockComment {
-    BlockComment {
-        start: start.into(),
-        end: end.into(),
-        nestable,
-    }
-}
-
-/// A double-quoted string with backslash escapes.
-fn dq() -> StringSpec {
-    StringSpec {
-        start: "\"".into(),
-        end: "\"".into(),
-        escapes: true,
-        multiline: false,
-    }
-}
-
-/// A single-quoted string with backslash escapes.
-fn sq() -> StringSpec {
-    StringSpec {
-        start: "'".into(),
-        end: "'".into(),
-        escapes: true,
-        multiline: false,
-    }
-}
-
-/// A backtick template literal with escapes, spanning multiple lines.
-fn backtick() -> StringSpec {
-    StringSpec {
-        start: "`".into(),
-        end: "`".into(),
-        escapes: true,
-        multiline: true,
-    }
-}
-
-/// A triple-quoted string that spans multiple lines.
-fn triple(delim: &str) -> StringSpec {
-    StringSpec {
-        start: delim.into(),
-        end: delim.into(),
-        escapes: true,
-        multiline: true,
-    }
-}
-
-/// A raw (non-escaping) string with an explicit end delimiter.
-fn raw(start: &str, end: &str) -> StringSpec {
-    StringSpec {
-        start: start.into(),
-        end: end.into(),
-        escapes: false,
-        multiline: false,
-    }
-}
-
-/// A plain (non-escaping) single-line string.
-fn plain(start: &str, end: &str) -> StringSpec {
-    StringSpec {
-        start: start.into(),
-        end: end.into(),
-        escapes: false,
-        multiline: false,
-    }
 }
 
 #[cfg(test)]

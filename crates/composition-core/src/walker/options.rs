@@ -2,6 +2,8 @@
 
 use std::collections::HashSet;
 
+use crate::utils::normalize_extension;
+
 /// Configuration for [`Walker`].
 ///
 /// All setters consume and return `Self` so they can be chained. The library
@@ -102,10 +104,8 @@ impl WalkOptions {
         I: IntoIterator<Item = S>,
         S: AsRef<str>,
     {
-        self.extensions.extend(
-            exts.into_iter()
-                .map(|e| e.as_ref().trim_start_matches('.').to_lowercase()),
-        );
+        self.extensions
+            .extend(exts.into_iter().map(|e| normalize_extension(e.as_ref())));
         self
     }
 

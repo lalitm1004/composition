@@ -12,6 +12,7 @@ use globset::{Glob, GlobMatcher};
 
 use crate::classify::{CompileError, CompiledCommentSpec};
 use crate::profile::LanguageProfile;
+use crate::utils::normalize_extension;
 
 /// Errors produced while validating language profiles.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -259,7 +260,7 @@ impl LanguageProfiles {
 
     /// Look up the profile owning `extension`, ignoring case and a leading dot.
     pub fn get(&self, extension: &str) -> Option<&CompiledProfile> {
-        let extension = extension.trim_start_matches('.').to_lowercase();
+        let extension = normalize_extension(extension);
         self.by_extension
             .get(&extension)
             .map(|&index| &self.profiles[index])
@@ -312,7 +313,7 @@ impl TryFrom<Vec<LanguageProfile>> for LanguageProfiles {
 fn normalize_extensions(extensions: &[String]) -> Vec<String> {
     let mut normalized = Vec::with_capacity(extensions.len());
     for extension in extensions {
-        let extension = extension.trim().trim_start_matches('.').to_lowercase();
+        let extension = normalize_extension(extension);
         if !extension.is_empty() && !normalized.contains(&extension) {
             normalized.push(extension);
         }

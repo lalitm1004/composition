@@ -2,11 +2,7 @@
 
 use composition_core::Report;
 
-#[derive(Clone, Copy)]
-enum Align {
-    Left,
-    Right,
-}
+use crate::utils::{Align, digits, pad};
 
 /// Print a table of code, comment, and blank buckets per language, with a
 /// solid-bar distribution column proportional to each language's share of code.
@@ -126,22 +122,6 @@ fn bar(code: u64, total: u64, scale: f32, bar_width: usize) -> String {
     "█".repeat(filled.min(bar_width))
 }
 
-fn digits(n: u64) -> usize {
-    n.to_string().len()
-}
-
-fn pad(s: &str, width: usize, align: Align) -> String {
-    let len = s.chars().count();
-    if len >= width {
-        return s.to_string();
-    }
-    let fill = " ".repeat(width - len);
-    match align {
-        Align::Left => format!("{s}{fill}"),
-        Align::Right => format!("{fill}{s}"),
-    }
-}
-
 fn row<S: AsRef<str>>(cells: &[S], widths: &[usize], aligns: &[Align]) -> String {
     let mut out = String::new();
     for (i, cell) in cells.iter().enumerate() {
@@ -195,12 +175,6 @@ mod tests {
     fn bar_clamps_at_full_width() {
         let over = bar(60, 100, 2.0, WIDTH);
         assert_eq!(over.chars().filter(|&c| c == '█').count(), WIDTH);
-    }
-
-    #[test]
-    fn pad_respects_alignment() {
-        assert_eq!(pad("x", 4, Align::Left), "x   ");
-        assert_eq!(pad("x", 4, Align::Right), "   x");
     }
 
     #[test]

@@ -2,6 +2,7 @@ mod cli;
 mod config;
 mod display;
 mod spinner;
+mod utils;
 
 use std::{error::Error, time::Instant};
 

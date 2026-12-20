@@ -59,13 +59,6 @@ Parsed 29 files in 0.008s
   # built binary at ./target/release/composition
   ```
 
-- **Nix (flake)**
-
-  ```bash
-  nix develop        # dev shell with a pinned Rust toolchain
-  cargo run -- <path>
-  ```
-
 ## Configuration
 
 `composition` ships with a built-in catalog of 98 languages, so it works with
@@ -135,10 +128,11 @@ crates/
 # Development
 
 ```sh
-just test    # cargo nextest run
-just lint    # cargo clippy --workspace --all-targets
-just fmt     # cargo fmt --all
-just run     # cargo run -- .
+cargo nextest run        # unit + integration tests
+cargo test --doc         # doctests (nextest skips these)
+cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+cargo llvm-cov           # source-based coverage report
 ```
 
 # License

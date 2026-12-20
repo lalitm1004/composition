@@ -37,8 +37,6 @@
             pkgs.cargo-nextest
             # Auto-run on file changes during development.
             pkgs.cargo-watch
-            # Task runner (see justfile).
-            pkgs.just
           ];
 
           # rust-analyzer resolves the standard library source via this path.

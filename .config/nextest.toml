@@ -1,0 +1,10 @@
+# nextest configuration for composition.
+
+[profile.default]
+# Fail fast locally so a broken test is visible immediately.
+fail-fast = true
+
+[profile.ci]
+# In CI, keep going so a single failure doesn't hide the rest.
+fail-fast = false
+retries = 1

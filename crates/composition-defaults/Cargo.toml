@@ -1,0 +1,10 @@
+[package]
+name = "composition-defaults"
+description = "Curated language definitions (extensions, filenames, shebangs, comment specs) for composition."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+composition-core = { path = "../composition-core" }

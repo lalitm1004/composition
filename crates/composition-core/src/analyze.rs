@@ -303,4 +303,33 @@ mod tests {
         assert_eq!(single, multi);
         assert_eq!(single.total.code, 8);
     }
+
+    #[test]
+    fn threads_zero_clamps_to_one() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("f.rs"), "fn main() {}\n").unwrap();
+
+        let profiles = LanguageProfiles::new(vec![rust()]).unwrap();
+        let report = analyze(dir.path(), &profiles, WalkOptions::new(), Some(0)).unwrap();
+        assert_eq!(report.total.code, 1);
+    }
+
+    #[test]
+    fn analyze_errors_on_missing_root() {
+        let profiles = LanguageProfiles::new(vec![rust()]).unwrap();
+        let err =
+            analyze("/definitely/does/not/exist", &profiles, WalkOptions::new(), None).unwrap_err();
+        assert!(matches!(err, AnalyzeError::Walk(WalkError::Io(_))));
+    }
+
+    #[test]
+    fn analyze_empty_directory_yields_empty_report() {
+        let dir = tempfile::tempdir().unwrap();
+        let profiles = LanguageProfiles::new(vec![rust()]).unwrap();
+        let report = analyze(dir.path(), &profiles, WalkOptions::new(), None).unwrap();
+
+        assert!(report.per_language.is_empty());
+        assert_eq!(report.total_files, 0);
+        assert_eq!(report.total, LineCounts::default());
+    }
 }

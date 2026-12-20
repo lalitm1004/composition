@@ -16,6 +16,22 @@ fn new_errors_on_missing_root() {
 }
 
 #[test]
+fn invalid_blacklist_glob_errors() {
+    let dir = fixture::build(&[Node::File("a.rs", "")]);
+    // Blacklist globs are compiled by the `ignore` crate's override builder,
+    // so their errors surface as `WalkError::Ignore`.
+    let err = Walker::new(dir.path(), WalkOptions::new().blacklist_globs(["["])).unwrap_err();
+    assert!(matches!(err, WalkError::Ignore(_)));
+}
+
+#[test]
+fn invalid_filename_glob_errors() {
+    let dir = fixture::build(&[Node::File("a.rs", "")]);
+    let err = Walker::new(dir.path(), WalkOptions::new().filenames(["["])).unwrap_err();
+    assert!(matches!(err, WalkError::Glob(_)));
+}
+
+#[test]
 fn collect_returns_files_recursively() {
     let dir = fixture::build(&[
         Node::File("a.rs", ""),

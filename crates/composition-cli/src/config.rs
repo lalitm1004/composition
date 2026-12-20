@@ -214,6 +214,17 @@ mod tests {
     }
 
     #[test]
+    fn load_reports_invalid_toml_as_missing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        std::fs::write(&path, "respect_gitignore = [not valid toml").unwrap();
+
+        let loaded = Config::load(Some(&path));
+        assert!(!loaded.loaded_from_disk);
+        assert_eq!(loaded.config, Config::default());
+    }
+
+    #[test]
     fn dump_default_writes_reloadable_config() {
         let dir = tempfile::tempdir().unwrap();
         dump_default(dir.path()).unwrap();
@@ -228,5 +239,13 @@ mod tests {
             composition_defaults::languages().len()
         );
         assert!(loaded.config.respect_gitignore);
+    }
+
+    #[test]
+    fn dump_default_creates_nested_directory() {
+        let dir = tempfile::tempdir().unwrap();
+        let nested = dir.path().join("a/b/c");
+        dump_default(&nested).unwrap();
+        assert!(nested.join("config.toml").exists());
     }
 }

@@ -34,13 +34,11 @@ confidence-threshold = 0.8
 # allow = ["GPL-3.0"]
 
 [bans]
-version = 2
 # Warn (rather than fail) on duplicate semver-major versions of a crate.
 multiple-versions = "warn"
 # Explicitly banned crates go here, e.g.:
 # deny = [{ name = "some-crate", reason = "superseded by another-crate" }]
 
 [sources]
-version = 2
 # Allow only the crates.io registry; deny git and alternative-registry sources.
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]

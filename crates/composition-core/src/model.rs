@@ -1,7 +1,5 @@
 //! Core data model: line buckets and analysis results.
 
-use std::path::PathBuf;
-
 /// The semantic bucket a single physical line falls into.
 ///
 /// A line is assigned exactly one bucket:
@@ -64,17 +62,6 @@ impl std::ops::AddAssign for LineCounts {
         self.comment += rhs.comment;
         self.blank += rhs.blank;
     }
-}
-
-/// Bucketed counts for a single file.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct FileStats {
-    /// The file that was analyzed.
-    pub path: PathBuf,
-    /// The resolved language display name, or `None` if no profile matched.
-    pub language: Option<String>,
-    /// Bucketed line counts for this file.
-    pub counts: LineCounts,
 }
 
 /// Aggregated bucketed counts for a single language.

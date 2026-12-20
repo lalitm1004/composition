@@ -31,7 +31,7 @@ mod walker;
 
 pub use analyze::{AnalyzeError, analyze};
 pub use classify::{CompileError, CompiledCommentSpec};
-pub use model::{FileStats, LanguageStats, LineCounts, LineKind, Report};
+pub use model::{LanguageStats, LineCounts, LineKind, Report};
 pub use profile::{BlockComment, CommentSpec, LanguageProfile, StringSpec};
 pub use registry::{CompiledProfile, LanguageProfiles, ProfileError};
 pub use walker::{WalkError, WalkOptions, Walker};

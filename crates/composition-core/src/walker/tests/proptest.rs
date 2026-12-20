@@ -31,8 +31,17 @@ const FILE_NAMES: &[&str] = &[
     "noext",
     ".env",
     ".hidden.rs",
+    "Makefile",
+    "Dockerfile.dev",
+    "Cargo.lock",
+    "a.log",
 ];
 const EXTS: &[&str] = &["rs", "toml", "txt", "md"];
+/// The filename globs the `filenames` option may use. The oracle matches these
+/// exact patterns by hand so the walker's globset handling is cross-checked.
+const FILENAME_PATTERNS: &[&str] = &["Makefile", "Dockerfile*", "*.lock"];
+/// The fixed `.gitignore` content written when `respect_gitignore` is on.
+const GITIGNORE: &str = "*.log\n";
 
 #[derive(Debug, Clone)]
 enum NodeSpec {
@@ -44,9 +53,11 @@ enum NodeSpec {
 struct Opts {
     ignore_dotfolders: bool,
     ignore_dotfiles: bool,
+    respect_gitignore: bool,
     extensions: Vec<String>,
     dir_blacklist: Vec<String>,
     file_blacklist: Vec<String>,
+    filenames: Vec<String>,
 }
 
 fn name_strategy(pool: &'static [&'static str]) -> impl Strategy<Value = String> {
@@ -70,23 +81,34 @@ fn opts_strategy() -> impl Strategy<Value = Opts> {
         .prop_map(|v| v.into_iter().collect::<BTreeSet<_>>().into_iter().collect());
     let dir_blacklist = prop::collection::vec(name_strategy(DIR_NAMES), 0..4);
     let file_blacklist = prop::collection::vec(name_strategy(FILE_NAMES), 0..4);
+    let filenames = prop::collection::vec(name_strategy(FILENAME_PATTERNS), 0..3);
 
     (
+        any::<bool>(),
         any::<bool>(),
         any::<bool>(),
         extensions,
         dir_blacklist,
         file_blacklist,
+        filenames,
     )
         .prop_map(
-            |(ignore_dotfolders, ignore_dotfiles, extensions, dir_blacklist, file_blacklist)| {
-                Opts {
-                    ignore_dotfolders,
-                    ignore_dotfiles,
-                    extensions,
-                    dir_blacklist,
-                    file_blacklist,
-                }
+            |(
+                ignore_dotfolders,
+                ignore_dotfiles,
+                respect_gitignore,
+                extensions,
+                dir_blacklist,
+                file_blacklist,
+                filenames,
+            )| Opts {
+                ignore_dotfolders,
+                ignore_dotfiles,
+                respect_gitignore,
+                extensions,
+                dir_blacklist,
+                file_blacklist,
+                filenames,
             },
         )
 }
@@ -108,7 +130,7 @@ fn flatten(node: &NodeSpec, prefix: &mut Vec<String>, out: &mut BTreeSet<Vec<Str
     }
 }
 
-fn materialize(root: &Path, files: &BTreeSet<Vec<String>>) {
+fn materialize(root: &Path, files: &BTreeSet<Vec<String>>, opts: &Opts) {
     for path in files {
         let full = root.join(path.join("/"));
         if let Some(parent) = full.parent() {
@@ -116,15 +138,36 @@ fn materialize(root: &Path, files: &BTreeSet<Vec<String>>) {
         }
         fs::write(full, "").expect("failed to write file");
     }
+    if opts.respect_gitignore {
+        fs::write(root.join(".gitignore"), GITIGNORE).expect("failed to write .gitignore");
+    }
+}
+
+/// Hand-rolled matcher for the exact patterns in [`FILENAME_PATTERNS`].
+fn filename_matches(name: &str, patterns: &[String]) -> bool {
+    patterns.iter().any(|p| match p.as_str() {
+        "Makefile" => name == "Makefile",
+        "Dockerfile*" => name.starts_with("Dockerfile"),
+        "*.lock" => name.ends_with(".lock"),
+        _ => false,
+    })
 }
 
 fn oracle(files: &BTreeSet<Vec<String>>, opts: &Opts) -> Vec<PathBuf> {
     let mut out = Vec::new();
 
-    for path in files {
+    // The materialized root `.gitignore` is itself a file the walker yields
+    // (unless it is filtered out like any other dotfile).
+    let mut all: Vec<Vec<String>> = files.iter().cloned().collect();
+    if opts.respect_gitignore {
+        all.push(vec![".gitignore".to_string()]);
+    }
+
+    for path in all {
         let (dirs, name) = path.split_at(path.len() - 1);
         let name = &name[0];
 
+        // Directory pruning (dotfolders, blacklist).
         let mut skip = false;
         for seg in dirs {
             if opts.dir_blacklist.contains(seg) || (opts.ignore_dotfolders && seg.starts_with('.'))
@@ -137,21 +180,30 @@ fn oracle(files: &BTreeSet<Vec<String>>, opts: &Opts) -> Vec<PathBuf> {
             continue;
         }
 
+        // File filtering (blacklist, dotfiles).
         if opts.file_blacklist.contains(name) || (opts.ignore_dotfiles && name.starts_with('.')) {
             continue;
         }
 
-        if !opts.extensions.is_empty() {
-            let matched = Path::new(name)
+        // Fixed `.gitignore` rule: `*.log` is ignored at any depth.
+        if opts.respect_gitignore && name.ends_with(".log") {
+            continue;
+        }
+
+        // Extension / filename allow-list (an OR, matching `has_allowed`).
+        let allow_ext = !opts.extensions.is_empty()
+            && Path::new(name)
                 .extension()
-                .map(|e| {
-                    opts.extensions
-                        .contains(&e.to_string_lossy().to_lowercase())
-                })
+                .map(|e| opts.extensions.contains(&e.to_string_lossy().to_lowercase()))
                 .unwrap_or(false);
-            if !matched {
-                continue;
-            }
+        let allow_name = !opts.filenames.is_empty() && filename_matches(name, &opts.filenames);
+        let allowed = if opts.extensions.is_empty() && opts.filenames.is_empty() {
+            true
+        } else {
+            allow_ext || allow_name
+        };
+        if !allowed {
+            continue;
         }
 
         out.push(PathBuf::from(path.join("/")));
@@ -163,7 +215,7 @@ fn oracle(files: &BTreeSet<Vec<String>>, opts: &Opts) -> Vec<PathBuf> {
 
 fn build_walk_options(opts: &Opts) -> WalkOptions {
     let mut options = WalkOptions::new()
-        .respect_gitignore(false)
+        .respect_gitignore(opts.respect_gitignore)
         .follow_symlinks(false)
         .skip_errors(false)
         .ignore_dotfolders(opts.ignore_dotfolders)
@@ -171,6 +223,9 @@ fn build_walk_options(opts: &Opts) -> WalkOptions {
 
     if !opts.extensions.is_empty() {
         options = options.extensions(opts.extensions.iter().map(String::as_str));
+    }
+    if !opts.filenames.is_empty() {
+        options = options.filenames(opts.filenames.iter().map(String::as_str));
     }
     if !opts.dir_blacklist.is_empty() {
         options = options.blacklist_dirs(opts.dir_blacklist.iter().map(String::as_str));
@@ -191,7 +246,7 @@ proptest! {
         flatten(&root, &mut Vec::new(), &mut files);
 
         let dir = tempfile::tempdir().expect("failed to create tempdir");
-        materialize(dir.path(), &files);
+        materialize(dir.path(), &files, &opts);
 
         let got = collect_relative(dir.path(), build_walk_options(&opts));
         let expected = oracle(&files, &opts);

@@ -21,12 +21,14 @@
 //! * **Comment** - the entire non-whitespace content is a comment.
 //! * **Blank** - empty or whitespace-only.
 
+mod analyze;
 mod classify;
 mod model;
 mod profile;
 mod registry;
 mod walker;
 
+pub use analyze::{AnalyzeError, analyze};
 pub use classify::{CompileError, CompiledCommentSpec};
 pub use model::{FileStats, LanguageStats, LineCounts, LineKind, Report};
 pub use profile::{BlockComment, CommentSpec, LanguageProfile, StringSpec};

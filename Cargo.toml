@@ -21,7 +21,6 @@ regex = "1"
 globset = "0.4"
 rayon = "1"
 memchr = "2"
-aho-corasick = "1"
 
 # CLI runtime dependencies.
 clap = { version = "4", features = ["derive"] }

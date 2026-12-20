@@ -1,9 +1,9 @@
 [workspace]
 resolver = "3"
 members = [
+  "crates/composition-cli",
   "crates/composition-core",
   "crates/composition-defaults",
-  "crates/composition-cli",
 ]
 
 [workspace.package]
@@ -20,6 +20,7 @@ serde = { version = "1", features = ["derive"] }
 globset = "0.4"
 rayon = "1"
 memchr = "2"
+bstr = "1"
 
 # CLI runtime dependencies.
 clap = { version = "4", features = ["derive"] }

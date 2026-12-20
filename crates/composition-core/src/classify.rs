@@ -9,6 +9,7 @@
 //!   literals). A trailing comment does not change this.
 //! * **Comment** - the entire non-whitespace content of the line is a comment.
 
+use bstr::ByteSlice;
 use memchr::memmem;
 
 use crate::model::{LineCounts, LineKind};
@@ -173,13 +174,13 @@ impl CompiledCommentSpec {
         let mut counts = LineCounts::default();
         let mut state = State::default();
 
-        for_each_line(bytes, |line| {
+        for line in bytes.lines() {
             // A blank line is blank regardless of any open block comment or
             // multi-line string; delimiters never appear in whitespace, so the
             // scanner state simply carries across it.
             if line.iter().all(|byte| byte.is_ascii_whitespace()) {
                 counts.add(LineKind::Blank);
-                return;
+                continue;
             }
             let code = self.classify_line(line, &mut state);
             counts.add(if code {
@@ -187,7 +188,7 @@ impl CompiledCommentSpec {
             } else {
                 LineKind::Comment
             });
-        });
+        }
 
         counts
     }
@@ -310,29 +311,6 @@ fn is_escaped(line: &[u8], pos: usize) -> bool {
         j -= 1;
     }
     backslashes % 2 == 1
-}
-
-/// Iterate over the lines of `bytes`, matching Rust's `.lines()` semantics for
-/// `\n` and `\r\n` (a single trailing newline does not produce an empty line).
-fn for_each_line(bytes: &[u8], mut f: impl FnMut(&[u8])) {
-    let mut start = 0;
-    for (i, &byte) in bytes.iter().enumerate() {
-        if byte == b'\n' {
-            f(strip_cr(&bytes[start..i]));
-            start = i + 1;
-        }
-    }
-    if start < bytes.len() {
-        f(strip_cr(&bytes[start..]));
-    }
-}
-
-fn strip_cr(line: &[u8]) -> &[u8] {
-    if line.last() == Some(&b'\r') {
-        &line[..line.len() - 1]
-    } else {
-        line
-    }
 }
 
 #[cfg(test)]

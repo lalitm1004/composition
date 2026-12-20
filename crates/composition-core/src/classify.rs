@@ -353,6 +353,10 @@ fn is_escaped(line: &[u8], pos: usize) -> bool {
 mod tests {
     use super::*;
     use crate::profile::{BlockComment, StringSpec};
+    use proptest::prelude::*;
+    use proptest::prop_oneof;
+    use proptest::sample::select;
+    use proptest::strategy::Just;
 
     fn counts(bytes: &[u8], spec: &CommentSpec) -> LineCounts {
         CompiledCommentSpec::compile(spec).unwrap().classify(bytes)
@@ -421,6 +425,70 @@ mod tests {
                 },
             ],
             doc_strings: vec!["\"\"\"".into(), "'''".into()],
+        }
+    }
+
+    fn js_spec() -> CommentSpec {
+        CommentSpec {
+            line: vec!["//".into()],
+            block: vec![BlockComment {
+                start: "/*".into(),
+                end: "*/".into(),
+                nestable: false,
+            }],
+            strings: vec![
+                StringSpec {
+                    start: "\"".into(),
+                    end: "\"".into(),
+                    escapes: true,
+                    multiline: false,
+                },
+                StringSpec {
+                    start: "'".into(),
+                    end: "'".into(),
+                    escapes: true,
+                    multiline: false,
+                },
+                StringSpec {
+                    start: "`".into(),
+                    end: "`".into(),
+                    escapes: true,
+                    multiline: true,
+                },
+            ],
+            doc_strings: vec![],
+        }
+    }
+
+    fn lua_spec() -> CommentSpec {
+        CommentSpec {
+            line: vec!["--".into()],
+            block: vec![BlockComment {
+                start: "--[[".into(),
+                end: "]]".into(),
+                nestable: false,
+            }],
+            strings: vec![
+                StringSpec {
+                    start: "\"".into(),
+                    end: "\"".into(),
+                    escapes: true,
+                    multiline: false,
+                },
+                StringSpec {
+                    start: "'".into(),
+                    end: "'".into(),
+                    escapes: true,
+                    multiline: false,
+                },
+                StringSpec {
+                    start: "[[".into(),
+                    end: "]]".into(),
+                    escapes: false,
+                    multiline: true,
+                },
+            ],
+            doc_strings: vec![],
         }
     }
 
@@ -546,5 +614,344 @@ mod tests {
             CompiledCommentSpec::compile(&empty_line).unwrap_err(),
             CompileError::EmptyLineComment
         );
+    }
+
+    #[test]
+    fn compile_rejects_empty_block_and_string_delimiters() {
+        let empty_block_start = CommentSpec {
+            block: vec![BlockComment {
+                start: "".into(),
+                end: "*/".into(),
+                nestable: false,
+            }],
+            ..CommentSpec::default()
+        };
+        assert_eq!(
+            CompiledCommentSpec::compile(&empty_block_start).unwrap_err(),
+            CompileError::EmptyBlockStart
+        );
+
+        let empty_block_end = CommentSpec {
+            block: vec![BlockComment {
+                start: "/*".into(),
+                end: "".into(),
+                nestable: false,
+            }],
+            ..CommentSpec::default()
+        };
+        assert_eq!(
+            CompiledCommentSpec::compile(&empty_block_end).unwrap_err(),
+            CompileError::EmptyBlockEnd
+        );
+
+        let empty_string_start = CommentSpec {
+            strings: vec![StringSpec {
+                start: "".into(),
+                end: "\"".into(),
+                escapes: false,
+                multiline: false,
+            }],
+            ..CommentSpec::default()
+        };
+        assert_eq!(
+            CompiledCommentSpec::compile(&empty_string_start).unwrap_err(),
+            CompileError::EmptyStringStart
+        );
+
+        let empty_string_end = CommentSpec {
+            strings: vec![StringSpec {
+                start: "\"".into(),
+                end: "".into(),
+                escapes: false,
+                multiline: false,
+            }],
+            ..CommentSpec::default()
+        };
+        assert_eq!(
+            CompiledCommentSpec::compile(&empty_string_end).unwrap_err(),
+            CompileError::EmptyStringEnd
+        );
+
+        let empty_doc = CommentSpec {
+            doc_strings: vec!["".into()],
+            ..CommentSpec::default()
+        };
+        assert_eq!(
+            CompiledCommentSpec::compile(&empty_doc).unwrap_err(),
+            CompileError::EmptyDocString
+        );
+    }
+
+    #[test]
+    fn multiline_string_spans_lines() {
+        // A backtick template literal spanning lines keeps comment markers from
+        // being treated as comments.
+        let bytes = b"let s = `// not a comment\nstill not // comment`;\n";
+        let result = counts(bytes, &js_spec());
+        assert_eq!(result.code, 2);
+        assert_eq!(result.comment, 0);
+        assert_eq!(result.blank, 0);
+    }
+
+    #[test]
+    fn blank_line_inside_multiline_string_is_blank() {
+        // A blank line inside a multi-line string is still counted as blank
+        // (delimiters never appear in whitespace, so scanner state carries
+        // across it unchanged).
+        let bytes = b"let s = `a\n\nb`;\n";
+        let result = counts(bytes, &js_spec());
+        assert_eq!(result.code, 2);
+        assert_eq!(result.blank, 1);
+        assert_eq!(result.comment, 0);
+    }
+
+    #[test]
+    fn raw_multiline_string_contains_comment_markers() {
+        // Lua's `[[ ... ]]` long string is raw and multiline: `--` and `--[[`
+        // inside it are not comments.
+        let bytes = b"local s = [[\n-- not a comment\n]]\n";
+        let result = counts(bytes, &lua_spec());
+        assert_eq!(result.code, 3);
+        assert_eq!(result.comment, 0);
+    }
+
+    #[test]
+    fn raw_string_does_not_honor_escapes() {
+        // With `escapes = false`, a backslash before the closing delimiter does
+        // not prevent the string from closing.
+        let spec = CommentSpec {
+            strings: vec![StringSpec {
+                start: "\"".into(),
+                end: "\"".into(),
+                escapes: false,
+                multiline: false,
+            }],
+            ..CommentSpec::default()
+        };
+        let result = counts(b"let s = \"a\\\"b\";\n", &spec);
+        assert_eq!(result.code, 1);
+        assert_eq!(result.comment, 0);
+    }
+
+    #[test]
+    fn blank_line_inside_block_comment_is_blank() {
+        let bytes = b"/* start\n\nend */\n";
+        let result = counts(bytes, &c_spec());
+        assert_eq!(result.comment, 2);
+        assert_eq!(result.blank, 1);
+        assert_eq!(result.code, 0);
+    }
+
+    #[test]
+    fn unterminated_block_comment_to_eof() {
+        let bytes = b"code();\n/* open\nstill open\n";
+        let result = counts(bytes, &rust_spec());
+        assert_eq!(result.code, 1);
+        assert_eq!(result.comment, 2);
+        assert_eq!(result.blank, 0);
+    }
+
+    #[test]
+    fn unterminated_multiline_string_to_eof() {
+        let bytes = b"let s = `open\nmore\n";
+        let result = counts(bytes, &js_spec());
+        assert_eq!(result.code, 2);
+        assert_eq!(result.comment, 0);
+    }
+
+    #[test]
+    fn multiple_line_comment_delimiters() {
+        let spec = CommentSpec {
+            line: vec!["//".into(), "#".into()],
+            ..CommentSpec::default()
+        };
+        let result = counts(b"// a\n# b\ncode\n", &spec);
+        assert_eq!(result.code, 1);
+        assert_eq!(result.comment, 2);
+    }
+
+    #[test]
+    fn single_line_docstring_is_a_comment() {
+        let result = counts(b"\"\"\"doc\"\"\"\n", &python_spec());
+        assert_eq!(result.comment, 1);
+        assert_eq!(result.code, 0);
+    }
+
+    #[test]
+    fn is_escaped_handles_backslash_parity() {
+        // Two preceding backslashes: even -> the quote is not escaped.
+        let line = b"a\\\\\"b";
+        let pos = line.iter().position(|&b| b == b'"').unwrap();
+        assert!(!is_escaped(line, pos));
+
+        // Three preceding backslashes: odd -> the quote is escaped.
+        let line = b"a\\\\\\\"b";
+        let pos = line.iter().position(|&b| b == b'"').unwrap();
+        assert!(is_escaped(line, pos));
+
+        // No preceding backslash.
+        assert!(!is_escaped(b"\"", 0));
+    }
+
+    // --- Property-based tests -------------------------------------------------
+
+    /// A fixed spec whose delimiters share no prefixes, so the naive reference
+    /// below needs no LeftmostLongest tie-breaking.
+    fn oracle_spec() -> CommentSpec {
+        CommentSpec {
+            line: vec!["#".into()],
+            block: vec![BlockComment {
+                start: "/*".into(),
+                end: "*/".into(),
+                nestable: false,
+            }],
+            strings: vec![StringSpec {
+                start: "\"".into(),
+                end: "\"".into(),
+                escapes: true,
+                multiline: false,
+            }],
+            doc_strings: vec![],
+        }
+    }
+
+    /// A naive, obviously-correct reference classifier for `oracle_spec`,
+    /// written independently from the Aho-Corasick implementation.
+    fn reference(bytes: &[u8]) -> LineCounts {
+        let mut counts = LineCounts::default();
+        let mut in_block = false;
+        let mut in_string = false;
+
+        for line in bytes.lines() {
+            if line.iter().all(|b| b.is_ascii_whitespace()) {
+                counts.add(LineKind::Blank);
+                continue;
+            }
+
+            let mut code = false;
+            let mut i = 0;
+            while i < line.len() {
+                if in_string {
+                    code = true;
+                    match find_unescaped_quote(line, i) {
+                        Some(pos) => {
+                            i = pos + 1;
+                            in_string = false;
+                        }
+                        None => {
+                            i = line.len();
+                            in_string = false;
+                        }
+                    }
+                } else if in_block {
+                    match memmem::find(&line[i..], b"*/") {
+                        Some(pos) => {
+                            i += pos + 2;
+                            in_block = false;
+                        }
+                        None => i = line.len(),
+                    }
+                } else {
+                    match next_opener(line, i) {
+                        None => {
+                            if line[i..].iter().any(|b| !b.is_ascii_whitespace()) {
+                                code = true;
+                            }
+                            i = line.len();
+                        }
+                        Some((pos, opener)) => {
+                            if line[i..pos].iter().any(|b| !b.is_ascii_whitespace()) {
+                                code = true;
+                            }
+                            match opener {
+                                b'#' => i = line.len(),
+                                b'/' => {
+                                    in_block = true;
+                                    i = pos + 2;
+                                }
+                                b'"' => {
+                                    code = true;
+                                    in_string = true;
+                                    i = pos + 1;
+                                }
+                                _ => unreachable!(),
+                            }
+                        }
+                    }
+                }
+            }
+
+            counts.add(if code { LineKind::Code } else { LineKind::Comment });
+        }
+
+        counts
+    }
+
+    fn find_unescaped_quote(line: &[u8], start: usize) -> Option<usize> {
+        let mut j = start;
+        while let Some(pos) = memmem::find(&line[j..], b"\"") {
+            let abs = j + pos;
+            if !is_escaped(line, abs) {
+                return Some(abs);
+            }
+            j = abs + 1;
+        }
+        None
+    }
+
+    fn next_opener(line: &[u8], start: usize) -> Option<(usize, u8)> {
+        for j in start..line.len() {
+            if line[j] == b'#' {
+                return Some((j, b'#'));
+            }
+            if line[j] == b'"' {
+                return Some((j, b'"'));
+            }
+            if line[j] == b'/' && line.get(j + 1) == Some(&b'*') {
+                return Some((j, b'/'));
+            }
+        }
+        None
+    }
+
+    fn spec_strategy() -> impl Strategy<Value = CommentSpec> {
+        prop_oneof![
+            Just(CommentSpec::default()),
+            Just(rust_spec()),
+            Just(c_spec()),
+            Just(python_spec()),
+            Just(js_spec()),
+            Just(CommentSpec {
+                line: vec!["//".into(), "#".into()],
+                ..CommentSpec::default()
+            }),
+        ]
+    }
+
+    const ALPHABET: &[u8] = b"ab /#\"'*\\=`\t\n";
+    const ORACLE_ALPHABET: &[u8] = b"ab /#\"*\\\t\n";
+
+    proptest! {
+        #![proptest_config(ProptestConfig::with_cases(256))]
+
+        #[test]
+        fn classify_preserves_line_count_and_is_deterministic(
+            spec in spec_strategy(),
+            bytes in prop::collection::vec(select(ALPHABET), 0..256),
+        ) {
+            let compiled = CompiledCommentSpec::compile(&spec).unwrap();
+            let counts = compiled.classify(&bytes);
+            let line_count = bytes.lines().count() as u64;
+            prop_assert_eq!(counts.total(), line_count);
+            prop_assert_eq!(compiled.classify(&bytes), counts);
+        }
+
+        #[test]
+        fn classifier_matches_naive_reference(
+            bytes in prop::collection::vec(select(ORACLE_ALPHABET), 0..256),
+        ) {
+            let compiled = CompiledCommentSpec::compile(&oracle_spec()).unwrap();
+            prop_assert_eq!(compiled.classify(&bytes), reference(&bytes));
+        }
     }
 }

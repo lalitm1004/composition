@@ -764,6 +764,19 @@ mod tests {
     }
 
     #[test]
+    fn rust_doc_comments_are_comments() {
+        let profiles = LanguageProfiles::new(languages()).unwrap();
+        let spec = profiles.get("rs").unwrap().comment();
+
+        // `//` is a prefix of `///` and `//!`, and `/*` is a prefix of `/**`
+        // and `/*!`, so all four doc-comment forms are classified as comments.
+        let counts =
+            spec.classify(b"/// outer doc\n//! inner doc\n/** block doc */\n/*! inner block */\n");
+        assert_eq!(counts.comment, 4);
+        assert_eq!(counts.code, 0);
+    }
+
+    #[test]
     fn dockerfile_matches_by_filename() {
         let profiles = LanguageProfiles::new(languages()).unwrap();
         let docker = profiles

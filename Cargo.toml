@@ -13,7 +13,6 @@ rust-version = "1.85"
 license = "MIT"
 authors = ["LalitM <lalitm1004@gmail.com>"]
 repository = "https://github.com/lalitm1004/composition"
-homepage = "https://github.com/lalitm1004/composition"
 
 [workspace.dependencies]
 # Internal workspace crates (also published to crates.io).

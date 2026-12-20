@@ -7,7 +7,6 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
-homepage.workspace = true
 readme = "README.md"
 keywords = ["cli", "code-analysis", "lines-of-code", "composition"]
 categories = ["command-line-utilities", "development-tools"]

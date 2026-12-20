@@ -12,7 +12,7 @@
 use memchr::memmem;
 
 use crate::model::{LineCounts, LineKind};
-use crate::profile::{BlockComment, CommentSpec, StringSpec};
+use crate::profile::CommentSpec;
 
 /// Errors produced while compiling a [`CommentSpec`].
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
@@ -54,7 +54,6 @@ struct Block {
 
 #[derive(Debug, Clone)]
 struct StringLit {
-    start: Vec<u8>,
     end: Vec<u8>,
     escapes: bool,
     multiline: bool,
@@ -150,7 +149,6 @@ impl CompiledCommentSpec {
             }
             let index = strings.len();
             strings.push(StringLit {
-                start: string.start.as_bytes().to_vec(),
                 end: string.end.as_bytes().to_vec(),
                 escapes: string.escapes,
                 multiline: string.multiline,
@@ -161,7 +159,7 @@ impl CompiledCommentSpec {
             });
         }
 
-        openers.sort_by(|a, b| b.bytes.len().cmp(&a.bytes.len()));
+        openers.sort_by_key(|opener| std::cmp::Reverse(opener.bytes.len()));
 
         Ok(Self {
             blocks,
@@ -340,6 +338,7 @@ fn strip_cr(line: &[u8]) -> &[u8] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::profile::{BlockComment, StringSpec};
 
     fn counts(bytes: &[u8], spec: &CommentSpec) -> LineCounts {
         CompiledCommentSpec::compile(spec).unwrap().classify(bytes)

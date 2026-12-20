@@ -25,8 +25,10 @@ mod classify;
 mod model;
 mod profile;
 mod registry;
+mod walker;
 
 pub use classify::{CompileError, CompiledCommentSpec};
 pub use model::{FileStats, LanguageStats, LineCounts, LineKind, Report};
 pub use profile::{BlockComment, CommentSpec, LanguageProfile, StringSpec};
 pub use registry::{CompiledProfile, LanguageProfiles, ProfileError};
+pub use walker::{WalkError, WalkOptions, Walker};

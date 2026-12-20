@@ -1,9 +1,3 @@
-<div align="center">
-
-![](./.github/assets/composition.png)
-
-</div>
-
 # composition
 
 **composition** is a high-performance, opinion-free CLI tool for analyzing and

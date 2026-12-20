@@ -209,10 +209,8 @@ dependencies = [
  "composition-core",
  "composition-defaults",
  "dirs",
- "regex",
  "serde",
  "tempfile",
- "thiserror",
  "toml",
 ]
 
@@ -220,13 +218,11 @@ dependencies = [
 name = "composition-core"
 version = "3.0.0"
 dependencies = [
- "aho-corasick",
  "globset",
  "ignore",
  "memchr",
  "proptest",
  "rayon",
- "regex",
  "serde",
  "tempfile",
  "thiserror",
@@ -575,18 +571,6 @@ checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
 dependencies = [
  "libredox",
  "thiserror",
-]
-
-[[package]]
-name = "regex"
-version = "1.13.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9807af0e638c12e753aa1b4e601791bf2a8f71274023c8bbeec12fc149950857"
-dependencies = [
- "aho-corasick",
- "memchr",
- "regex-automata",
- "regex-syntax",
 ]
 
 [[package]]

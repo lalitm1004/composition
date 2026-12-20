@@ -1102,4 +1102,49 @@ mod tests {
             .unwrap();
         assert_eq!(docker.display(), "Dockerfile");
     }
+
+    #[test]
+    fn tricky_specs_classify_correctly() {
+        // Golden cases for the catalog's most subtle comment specs, so a spec
+        // change that breaks classification is caught immediately.
+        let profiles = LanguageProfiles::new(languages()).unwrap();
+
+        // (extension, snippet, code, comment, blank)
+        let cases: &[(&str, &[u8], u64, u64, u64)] = &[
+            // Rust: nested block comments and raw strings.
+            ("rs", b"/* /* nested */ */\n", 0, 1, 0),
+            ("rs", b"let s = r#\"// not a comment\"#;\n", 1, 0, 0),
+            // C#: interpolated raw string `$"..."`.
+            ("cs", b"var s = $\"// not a comment\";\n", 1, 0, 0),
+            // Lua: `--[[ ... ]]` block and raw `[[ ... ]]` string.
+            ("lua", b"--[[ block comment ]]\n", 0, 1, 0),
+            ("lua", b"local s = [[\n-- not a comment\n]]\n", 3, 0, 0),
+            // Julia: nested `#= ... =#`.
+            ("jl", b"#= nested #= block =# =#\n", 0, 1, 0),
+            // Ruby: `=begin`/`=end` block.
+            ("rb", b"=begin\ncomment\n=end\n", 0, 3, 0),
+            // Haskell: nested `{- ... -}`.
+            ("hs", b"{- block -}\n", 0, 1, 0),
+            // D: nested `/ + ... +/`.
+            ("d", b"/+ /+ nested */ +/ +/\n", 0, 1, 0),
+            // Markdown: `<!-- ... -->`.
+            ("md", b"<!-- comment -->\n", 0, 1, 0),
+            // Python: `"""` docstring.
+            ("py", b"\"\"\"docstring\"\"\"\n", 0, 1, 0),
+            // Go: backtick template literal.
+            ("go", b"let s = `// not a comment`;\n", 1, 0, 0),
+            // Nix: `''` literal string.
+            ("nix", b"let s = ''/* not a comment */'';\n", 1, 0, 0),
+        ];
+
+        for (ext, snippet, code, comment, blank) in cases {
+            let profile = profiles
+                .get(ext)
+                .unwrap_or_else(|| panic!("no profile for extension {ext}"));
+            let counts = profile.comment().classify(snippet);
+            assert_eq!(counts.code, *code, "{ext}: code");
+            assert_eq!(counts.comment, *comment, "{ext}: comment");
+            assert_eq!(counts.blank, *blank, "{ext}: blank");
+        }
+    }
 }

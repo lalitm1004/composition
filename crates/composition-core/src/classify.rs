@@ -9,6 +9,7 @@
 //!   literals). A trailing comment does not change this.
 //! * **Comment** - the entire non-whitespace content of the line is a comment.
 
+use aho_corasick::{AhoCorasick, AhoCorasickBuilder, MatchKind};
 use bstr::ByteSlice;
 use memchr::memmem;
 
@@ -41,9 +42,12 @@ pub enum CompileError {
 pub struct CompiledCommentSpec {
     blocks: Vec<Block>,
     strings: Vec<StringLit>,
-    /// Every opener (line comment, block start, string start), sorted by
-    /// length descending so that `"""` wins over `"` and `--[[` over `--`.
+    /// Every opener (line comment, block start, string start), indexed by the
+    /// pattern IDs of `ac`.
     openers: Vec<Opener>,
+    /// Aho-Corasick automaton over the opener byte strings, or `None` when the
+    /// spec has no openers (every non-blank line is code).
+    ac: Option<AhoCorasick>,
 }
 
 #[derive(Debug, Clone)]
@@ -160,17 +164,41 @@ impl CompiledCommentSpec {
             });
         }
 
-        openers.sort_by_key(|opener| std::cmp::Reverse(opener.bytes.len()));
+        let ac = if openers.is_empty() {
+            None
+        } else {
+            Some(
+                AhoCorasickBuilder::new()
+                    .match_kind(MatchKind::LeftmostLongest)
+                    .build(openers.iter().map(|opener| opener.bytes.as_slice()))
+                    .expect("openers are non-empty and valid"),
+            )
+        };
 
         Ok(Self {
             blocks,
             strings,
             openers,
+            ac,
         })
     }
 
     /// Classify every line of `bytes` into buckets, returning the totals.
     pub fn classify(&self, bytes: &[u8]) -> LineCounts {
+        let Some(ac) = &self.ac else {
+            // No comment syntax at all: every non-blank line is code.
+            let mut counts = LineCounts::default();
+            for line in bytes.lines() {
+                let blank = line.iter().all(|byte| byte.is_ascii_whitespace());
+                counts.add(if blank {
+                    LineKind::Blank
+                } else {
+                    LineKind::Code
+                });
+            }
+            return counts;
+        };
+
         let mut counts = LineCounts::default();
         let mut state = State::default();
 
@@ -182,7 +210,7 @@ impl CompiledCommentSpec {
                 counts.add(LineKind::Blank);
                 continue;
             }
-            let code = self.classify_line(line, &mut state);
+            let code = self.classify_line(line, &mut state, ac);
             counts.add(if code {
                 LineKind::Code
             } else {
@@ -193,7 +221,7 @@ impl CompiledCommentSpec {
         counts
     }
 
-    fn classify_line(&self, line: &[u8], state: &mut State) -> bool {
+    fn classify_line(&self, line: &[u8], state: &mut State, ac: &AhoCorasick) -> bool {
         let mut code = false;
         let mut i = 0;
 
@@ -221,36 +249,44 @@ impl CompiledCommentSpec {
                     Some((index, depth))
                 };
                 i = next;
-            } else if line[i].is_ascii_whitespace() {
-                i += 1;
-            } else if let Some(opener) = self.match_opener(line, i) {
+            } else {
+                // Code context: jump to the next opener, treating the bytes
+                // before it (except whitespace) as code.
+                let remaining = &line[i..];
+                let Some(mat) = ac.find(remaining) else {
+                    if remaining.iter().any(|byte| !byte.is_ascii_whitespace()) {
+                        code = true;
+                    }
+                    i = line.len();
+                    continue;
+                };
+
+                if remaining[..mat.start()]
+                    .iter()
+                    .any(|byte| !byte.is_ascii_whitespace())
+                {
+                    code = true;
+                }
+
+                let opener = &self.openers[mat.pattern().as_usize()];
                 match opener.kind {
                     OpenerKind::Line => {
                         i = line.len();
                     }
                     OpenerKind::Block(index) => {
                         state.block = Some((index, 1));
-                        i += opener.bytes.len();
+                        i += mat.end();
                     }
                     OpenerKind::String(index) => {
                         code = true;
                         state.string = Some(index);
-                        i += opener.bytes.len();
+                        i += mat.end();
                     }
                 }
-            } else {
-                code = true;
-                i += 1;
             }
         }
 
         code
-    }
-
-    fn match_opener(&self, line: &[u8], i: usize) -> Option<&Opener> {
-        self.openers
-            .iter()
-            .find(|opener| line[i..].starts_with(&opener.bytes))
     }
 }
 

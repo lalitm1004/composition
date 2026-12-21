@@ -1,0 +1,28 @@
+# release-plz configuration for composition.
+#
+# release-plz owns the crates.io publishing and version-bump PRs. cargo-dist
+# (dist-workspace.toml) owns the prebuilt binaries and the GitHub Release.
+#
+# The workspace ships three crates versioned in lockstep (composition-core,
+# composition-defaults, composition-cli). Only composition-cli carries the
+# binary, so we create a single git tag (v<version>) for it, and let cargo-dist
+# turn that tag into the GitHub Release. The other two crates are still
+# published to crates.io (in dependency order) but tagged/released only as part
+# of that single announcement.
+
+[workspace]
+# Do not create git tags/releases for every package by default.
+git_tag_enable = false
+git_release_enable = false
+# Publish packages to crates.io (the default).
+publish = true
+
+# composition-cli is the "main" package: the single tag it produces is what
+# triggers the cargo-dist release workflow.
+[[package]]
+name = "composition-cli"
+# Remove the "<package>-" prefix so the tag is just "v<version>".
+git_tag_name = "v{{ version }}"
+git_tag_enable = true
+# cargo-dist creates the GitHub Release, so keep the git release disabled.
+git_release_enable = false

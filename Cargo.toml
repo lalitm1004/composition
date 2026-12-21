@@ -38,3 +38,8 @@ indicatif = "0.17"
 # Shared development dependencies.
 proptest = "1.0"
 tempfile = "3.0"
+
+# The profile that 'dist' will build with
+[profile.dist]
+inherits = "release"
+lto = "thin"
